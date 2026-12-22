@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/build-windows-from-zip.yml"
-      - "diploma_assistant_phase23c_windows_source.zip"
+      - "diploma_assistant_phase23d_windows_source.zip"
   workflow_dispatch:
 
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Extract source zip
         shell: pwsh
         run: |
-          Expand-Archive -Path "diploma_assistant_phase23c_windows_source.zip" -DestinationPath "extracted" -Force
+          Expand-Archive -Path "diploma_assistant_phase23d_windows_source.zip" -DestinationPath "extracted" -Force
           $pubspec = Get-ChildItem -Path "extracted" -Filter "pubspec.yaml" -Recurse -File | Select-Object -First 1
           if (-not $pubspec) { throw "pubspec.yaml not found in zip" }
           $src = $pubspec.Directory.FullName
