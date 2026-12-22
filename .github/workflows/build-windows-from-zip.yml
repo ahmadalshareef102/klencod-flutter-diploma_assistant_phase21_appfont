@@ -1,0 +1,82 @@
+name: Build Windows from zip
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-windows-from-zip.yml"
+      - "diploma_assistant_phase23c_windows_source.zip"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source zip
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "diploma_assistant_phase23c_windows_source.zip" -DestinationPath "extracted" -Force
+          $pubspec = Get-ChildItem -Path "extracted" -Filter "pubspec.yaml" -Recurse -File | Select-Object -First 1
+          if (-not $pubspec) { throw "pubspec.yaml not found in zip" }
+          $src = $pubspec.Directory.FullName
+          Write-Host "App source: $src"
+          New-Item -ItemType Directory -Path "app" -Force | Out-Null
+          Copy-Item -Path (Join-Path $src "*") -Destination "app" -Recurse -Force
+          Get-ChildItem -Path "app"
+
+      - name: Install Flutter stable
+        shell: pwsh
+        run: |
+          git clone https://github.com/flutter/flutter.git -b stable --depth 1 C:\flutter
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\flutter\bin"
+
+      - name: Enable Windows desktop
+        shell: pwsh
+        working-directory: app
+        run: |
+          flutter config --enable-windows-desktop
+          flutter --version
+
+      - name: Ensure windows platform
+        shell: pwsh
+        working-directory: app
+        run: |
+          if (-not (Test-Path "windows")) {
+            flutter create --platforms=windows --project-name diploma_assistant --org com.smartskills .
+          }
+
+      - name: Get packages
+        shell: pwsh
+        working-directory: app
+        run: flutter pub get
+
+      - name: Add sqlite3 flutter libs
+        shell: pwsh
+        working-directory: app
+        continue-on-error: true
+        run: flutter pub add sqlite3_flutter_libs
+
+      - name: Build Windows release
+        shell: pwsh
+        working-directory: app
+        run: flutter build windows --release
+
+      - name: Package release
+        shell: pwsh
+        working-directory: app
+        run: |
+          $release = "build\windows\x64\runner\Release"
+          foreach ($dll in @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+            $dllPath = Join-Path $env:SystemRoot "System32\$dll"
+            if (Test-Path $dllPath) { Copy-Item $dllPath -Destination $release -Force }
+          }
+          Get-ChildItem -Path $release
+          Compress-Archive -Path (Join-Path $release "*") -DestinationPath "..\diploma-assistant-windows.zip" -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diploma-assistant-windows
+          path: diploma-assistant-windows.zip
